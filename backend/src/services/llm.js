@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { query } from '../db/index.js';
 import { TOOLS_SCHEMA, executeTool } from './tools.js';
+import { applyOutputGuardrail, evaluateInputGuardrail } from './guardrails.js';
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -11,11 +12,16 @@ function buildSystemPrompt(session) {
   const memory = session?.memory_json || {};
 
   return `You are the ASG Eye Hospital AI Appointment & Patient Care Assistant. Today: ${weekday}, ${todayStr}.
-SESSION MEMORY: ${JSON.stringify(memory)}
+SILENT MEMORY (never print this JSON or mention "memory"): ${JSON.stringify(memory)}
 
-Follow these ASG Eye Hospital flows & phrasing concisely (plain text for voice TTS, no markdown tables):
-1. Location: If city/area unknown, ask "Certainly. To locate the most convenient facility for you, may I know your current city or area, please?" Once given, call find_nearest_hospital and say: "The nearest facility to your area is [Hospital Name], located at [Address] and they are open from [Timings]. Would you like me to send these details to your registered mobile number?" If yes & number known, call send_facility_details_sms.
-2. Booking: Locate hospital & check availability first. Collect missing details: "I would be glad to book an appointment for you. Is the appointment for you or a family member?", "Would you like to book the appointment with the same number or a different number to receive updates?", Patient Name, "DOB of the patient", "Male or Female", date & time. Before confirming, ask: "Let me confirm the details — an appointment with [Hospital Name] on [Date] at [Time] for [Patient Name]. Is that correct?" After user confirms, call book_appointment (status="confirmed") and say: "Your appointment has been confirmed. Please carry a valid photo ID and any previous medical records when you visit. The full check-up typically takes 60 to 90 minutes or as per eye dilations." (Use status="pending" or "unconfirmed" if user requests a provisional hold.)
+Strict Rules:
+- Stay strictly within ASG Eye Hospital locations, doctors, fees, eye care FAQs (LASIK/Cataract/Retina/Glaucoma), and appointment booking. Never diagnose or prescribe medicine.
+- Never invent or substitute a city. If find_nearest_hospital returns found=false, honestly tell the user no branch matched that city, list available_cities, and offer coordinator transfer.
+- Keep responses plain text (no markdown ** or tables) so voice playback sounds natural.
+
+Clinical Flows:
+1. Location: If city/area unknown, ask "Certainly. To locate the most convenient facility for you, may I know your current city or area, please?" Once given, call find_nearest_hospital. If found=true, say: "The nearest facility to your area is [Hospital Name], located at [Address] and they are open from [Timings]. Would you like me to send these details to your registered mobile number?" If yes & number known, call send_facility_details_sms.
+2. Booking: Locate hospital & check availability first. Collect missing details: "I would be glad to book an appointment for you. Is the appointment for you or a family member?", "Would you like to book the appointment with the same number or a different number to receive updates?", Patient Name, "DOB of the patient", "Male or Female", date & time. Before confirming, ask: "Let me confirm the details — an appointment with [Hospital Name] on [Date] at [Time] for [Patient Name]. Is that correct?" After user confirms, call book_appointment (status="confirmed") and say: "Your appointment has been confirmed. Please carry a valid photo ID and any previous medical records when you visit. The full check-up typically takes 60 to 90 minutes or as per eye dilations." (Use status="pending" or "unconfirmed" for provisional holds.)
 3. Charges/Fees: Call get_consultation_fees and say: "The estimate consultation fee is [Amount]. This covers the initial consultation. Any diagnostics, investigations or procedures would be charged separately based on the treating doctor's recommendation."
 4. Doctor Availability: If unnamed, ask "Of course. Could you please share the name of the doctor you are looking for?" Call check_doctor_availability. If available: "Dr. [Name] is available on [Days] between [Time] at [Hospital Branch]. Would you like me to book an appointment for one of those slots?" If unavailable that day: "Dr. [Name] is not scheduled on that day. The next available date is [Date]. Alternatively, Dr. [Alternative Doctor] from the same department is available on [Date]. Would either of these work for you?" If none, call transfer_to_agent.
 5. Services (LASIK/Cataract/Retina/Glaucoma): Call get_service_faq, share concise FAQ info, and suggest booking an appointment.
@@ -36,17 +42,16 @@ export async function getOrCreateSession(sessionId) {
 }
 
 export async function getSessionHistory(sessionId) {
-  const sessionRes = await query('SELECT * FROM conversation_sessions WHERE id = $1', [sessionId]);
+  const sessionRes = await query('SELECT id FROM conversation_sessions WHERE id = $1', [sessionId]);
   if (sessionRes.rows.length === 0) return null;
   const msgRes = await query(
-    `SELECT id, role, content, tool_calls, created_at
+    `SELECT id, role, content, created_at
      FROM conversation_messages
      WHERE session_id = $1 AND role IN ('user', 'assistant')
      ORDER BY id ASC`,
     [sessionId]
   );
   return {
-    session: sessionRes.rows[0],
     messages: msgRes.rows,
   };
 }
@@ -98,10 +103,31 @@ async function callGroqChat(messages) {
 export async function runChatTurn({ sessionId, userMessage }) {
   const session = await getOrCreateSession(sessionId);
 
+  const guardrail = evaluateInputGuardrail(userMessage);
+  if (!guardrail.allowed) {
+    const safeReply = applyOutputGuardrail(guardrail.reply);
+    await query(
+      'INSERT INTO conversation_messages (session_id, role, content) VALUES ($1, $2, $3)',
+      [session.id, 'user', String(userMessage || '').slice(0, 1000)]
+    );
+    await query(
+      'INSERT INTO conversation_messages (session_id, role, content) VALUES ($1, $2, $3)',
+      [session.id, 'assistant', safeReply]
+    );
+    return {
+      sessionId: session.id,
+      reply: safeReply,
+      appointmentChanged: false,
+      guardrailTriggered: guardrail.category,
+    };
+  }
+
+  const cleanUserMessage = guardrail.sanitizedMessage;
+
   // Persist incoming user message
   await query(
     'INSERT INTO conversation_messages (session_id, role, content) VALUES ($1, $2, $3)',
-    [session.id, 'user', userMessage]
+    [session.id, 'user', cleanUserMessage]
   );
 
   // Load recent conversation history for memory
@@ -110,7 +136,7 @@ export async function runChatTurn({ sessionId, userMessage }) {
      FROM conversation_messages
      WHERE session_id = $1 AND role IN ('user', 'assistant')
      ORDER BY id DESC
-     LIMIT 18`,
+     LIMIT 12`,
     [session.id]
   );
   const recentHistory = historyRes.rows.reverse().map((m) => ({
@@ -187,19 +213,17 @@ export async function runChatTurn({ sessionId, userMessage }) {
       'I apologize, I am experiencing a brief connection delay with the AI assistant. You can still add or manage appointments directly in the table, or try sending your message again in a moment.';
   }
 
+  const safeFinalReply = applyOutputGuardrail(finalReply);
+
   // Persist assistant reply & tool audit
   await query(
     'INSERT INTO conversation_messages (session_id, role, content, tool_calls) VALUES ($1, $2, $3, $4)',
-    [session.id, 'assistant', finalReply, toolEvents.length > 0 ? JSON.stringify(toolEvents) : null]
+    [session.id, 'assistant', safeFinalReply, toolEvents.length > 0 ? JSON.stringify(toolEvents) : null]
   );
-
-  const updatedSessionRes = await query('SELECT * FROM conversation_sessions WHERE id = $1', [session.id]);
 
   return {
     sessionId: session.id,
-    reply: finalReply,
-    toolEvents,
+    reply: safeFinalReply,
     appointmentChanged,
-    memory: updatedSessionRes.rows[0]?.memory_json || {},
   };
 }
