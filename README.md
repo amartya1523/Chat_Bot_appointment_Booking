@@ -25,20 +25,20 @@ A full-stack appointment booking portal and conversational AI voice/text assista
 
 ## Features
 
+- **Separated Multi-Page Workspace**:
+  - **Appointments Registry**: Live appointment table, KPI cards, status/branch/self-or-family/date filters, and manual entry modal.
+  - **AI Voice & Chat Assistant**: Dedicated conversational studio with animated voice orb, auto-speaking ElevenLabs TTS, Speech-to-Text, and silent server-side memory.
+  - **Hospitals & Doctors Directory**: Browse all 12 ASG Eye Hospital centers (including Bhopal, Delhi, Mumbai, Bengaluru, Jaipur, Indore, Lucknow, Patna, Pune, Ahmedabad, Kolkata, Hyderabad) and specialist rosters.
 - **ASG Eye Hospital Clinical Conversation Flows**:
-  - Nearest hospital branch lookup by city/area with address, timings, and SMS facility details trigger
+  - Nearest hospital branch lookup by city/area with address, timings, and SMS facility details trigger (without substituting wrong cities when unlisted)
   - Doctor availability roster check (with next available date + same-department alternative doctor or coordinator transfer)
   - Consultation fee & charges enquiry
   - LASIK, Cataract, Retina, and Glaucoma service FAQs
   - Multi-turn appointment booking flow (Self/Family, phone number, Patient Name, DOB, Gender, confirmation summary, photo ID & 60–90 min dilation guidance, and branded wrap-up)
-- **LLM Tool Calling & Persistent Memory**: Powered by Groq (`openai/gpt-oss-120b`) with conversation history and structured slot memory saved in PostgreSQL.
+- **Guardrails & Silent Server-Side Memory**: Input/output safety guardrails (`backend/src/services/guardrails.js`) for prompt-injection defense, emergency eye-care triage, medical prescription boundaries, and off-topic redirection, while conversation memory persists silently in PostgreSQL.
 - **Speech-to-Text & Text-to-Speech**:
-  - **TTS**: ElevenLabs API (`POST /api/speech/tts`) with automatic browser `speechSynthesis` fallback.
+  - **TTS**: ElevenLabs API (`POST /api/speech/tts`) with user-gesture audio unlock for automatic playback and browser `speechSynthesis` fallback.
   - **STT**: Browser Web Speech API (`SpeechRecognition`) with Groq Whisper (`POST /api/speech/stt`) fallback.
-- **Single-Page Appointment Table & Filters**:
-  - Real-time table showing booking code, source (`AI Bot` / `Manual`), patient details, hospital/doctor, schedule, and status (`Confirmed`, `Pending`, `Unconfirmed`, `Cancelled`).
-  - Filter by search term, status, hospital branch, self/family, and appointment date.
-  - Add new appointments manually or update status inline.
 
 ## Setup & Running Locally
 
