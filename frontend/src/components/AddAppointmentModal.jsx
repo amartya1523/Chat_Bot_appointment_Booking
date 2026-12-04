@@ -3,12 +3,14 @@ import { X, CalendarPlus } from 'lucide-react';
 import { createAppointment } from '../api.js';
 
 const SERVICE_OPTIONS = [
-  'General Eye Consultation',
-  'Cataract Evaluation',
-  'LASIK Pre-Op Screening',
-  'Retina Consultation',
-  'Glaucoma Screening',
-  'Pediatric Eye Check-up',
+  'General Consultation',
+  'Cardiology Check-up',
+  'Dermatology Consultation',
+  'Orthopedic Consultation',
+  'Pediatric Check-up',
+  'ENT Consultation',
+  'Dental Care',
+  'Ophthalmology Check-up',
 ];
 
 export default function AddAppointmentModal({
@@ -30,7 +32,7 @@ export default function AddAppointmentModal({
     appointment_date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
     appointment_time: '10:30 AM',
     status: 'pending',
-    service_type: 'General Eye Consultation',
+    service_type: 'General Consultation',
     notes: '',
   });
   const [submitting, setSubmitting] = useState(false);
@@ -172,7 +174,7 @@ export default function AddAppointmentModal({
             </label>
 
             <label className="field full-span">
-              <span>ASG Hospital Branch *</span>
+              <span>Clinic / Hospital *</span>
               <select
                 required
                 value={form.hospital_id}

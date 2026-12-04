@@ -122,8 +122,8 @@ export default function App() {
             <Eye size={22} />
           </div>
           <div>
-            <h1>ASG Eye Hospital</h1>
-            <p>Appointment Registry &amp; AI Voice Care Portal</p>
+            <h1>DocCare Portal</h1>
+            <p>Doctor Appointment Finder &amp; Booking Desk</p>
           </div>
         </div>
 
@@ -152,7 +152,7 @@ export default function App() {
             onClick={() => switchView('branches')}
           >
             <Hospital size={16} />
-            <span>Hospitals &amp; Doctors</span>
+            <span>Clinics &amp; Doctors</span>
           </button>
         </nav>
       </header>

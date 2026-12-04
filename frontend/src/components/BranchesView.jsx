@@ -19,9 +19,9 @@ export default function BranchesView({ hospitals, doctors, onBookAtBranch }) {
     <section className="branches-page">
       <div className="branches-hero card-surface">
         <div>
-          <h2>ASG Eye Hospital Network &amp; Specialists</h2>
+          <h2>Clinics, Hospitals &amp; Specialists</h2>
           <p>
-            Explore our {hospitals.length} active centers across India, consultation fees, and specialist rosters.
+            Browse doctors across {hospitals.length} clinics and book directly with your preferred specialist.
           </p>
         </div>
 

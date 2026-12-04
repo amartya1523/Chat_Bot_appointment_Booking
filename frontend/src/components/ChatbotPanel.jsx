@@ -3,7 +3,6 @@ import {
   AudioLines,
   Bot,
   CalendarCheck,
-  HelpCircle,
   IndianRupee,
   MapPin,
   Mic,
@@ -25,7 +24,7 @@ import {
   transcribeAudioBlob,
 } from '../api.js';
 
-const STORAGE_KEY = 'asg_chat_session_id';
+const STORAGE_KEY = 'doccare_chat_session_id_v2';
 
 // Tiny silent WAV to unlock HTMLAudioElement inside a user gesture
 const SILENT_WAV =
@@ -34,33 +33,27 @@ const SILENT_WAV =
 const STARTER_TOPICS = [
   {
     icon: MapPin,
-    title: 'Find Nearest Hospital',
-    subtitle: 'Locate a branch by city or area',
-    prompt: 'I want to find the nearest ASG Eye Hospital to my area.',
+    title: 'Find Doctors by City',
+    subtitle: 'e.g. Doctors in Bhopal or Delhi',
+    prompt: 'Find doctors available in Bhopal.',
   },
   {
     icon: CalendarCheck,
     title: 'Book an Appointment',
     subtitle: 'Schedule for yourself or family',
-    prompt: 'I would like to book an eye check-up appointment.',
+    prompt: 'I want to book a doctor appointment.',
   },
   {
     icon: Stethoscope,
-    title: 'Doctor Availability',
-    subtitle: 'Check specialist schedules & slots',
-    prompt: 'I want to check doctor availability.',
+    title: 'Check Doctor Slots',
+    subtitle: 'Timings & available days',
+    prompt: 'Is Dr. Alok Dubey available in Bhopal?',
   },
   {
     icon: IndianRupee,
-    title: 'Consultation Charges',
-    subtitle: 'Estimated fees & inclusions',
-    prompt: 'What are the consultation charges?',
-  },
-  {
-    icon: HelpCircle,
-    title: 'LASIK & Cataract Info',
-    subtitle: 'Procedures, recovery & screening',
-    prompt: 'Tell me about LASIK and Cataract treatment.',
+    title: 'Consultation Fees',
+    subtitle: 'Check clinic & doctor charges',
+    prompt: 'What is the consultation fee for a Cardiologist in Bhopal?',
   },
 ];
 
@@ -68,7 +61,7 @@ const WELCOME_MSG = {
   id: 'welcome',
   role: 'assistant',
   content:
-    'Namaste! Welcome to ASG Eye Hospital. I can help you locate our nearest branch, check doctor availability, share consultation fees, answer questions about LASIK or Cataract care, and book your appointment. Feel free to type or tap the microphone to speak.',
+    'Hello! I am your Doctor Appointment Assistant. Tell me your city or the doctor/specialty you need, and I will help you find available doctors and book an appointment. You can type or tap the mic to speak.',
 };
 
 function createSessionId() {
@@ -427,7 +420,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
           >
             <AudioLines size={28} />
           </div>
-          <h3>ASG Care Concierge</h3>
+          <h3>Doctor Care Assistant</h3>
           <p className="orb-caption">
             {isListening
               ? 'Listening to your voice...'
@@ -494,7 +487,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
         <div className="guardrail-note">
           <ShieldCheck size={16} />
           <span>
-            Clinical safety guardrails active. For eye emergencies, please visit the nearest emergency center immediately.
+            Safety guardrails active. For medical emergencies, please visit the nearest emergency room immediately.
           </span>
         </div>
       </aside>
@@ -507,8 +500,8 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
               <Bot size={20} />
             </div>
             <div>
-              <h2>ASG Eye Hospital Assistant</h2>
-              <p>Type or speak naturally for locations, doctor slots &amp; bookings</p>
+              <h2>Doctor Appointment Assistant</h2>
+              <p>Simple voice &amp; text assistant to find doctors and book appointments</p>
             </div>
           </div>
 
@@ -552,7 +545,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
               </div>
               <div className="chat-bubble typing-indicator">
                 <Sparkles size={15} className="spin-slow" />
-                <span>Checking hospital desk...</span>
+                <span>Checking doctor availability...</span>
               </div>
             </div>
           )}
@@ -588,7 +581,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
             placeholder={
               isListening
                 ? 'Listening... speak clearly'
-                : 'Ask about Bhopal or another city, doctor slots, fees, or book an appointment...'
+                : 'Type a city (e.g. Bhopal), specialty, or doctor name...'
             }
             value={input}
             onChange={(e) => setInput(e.target.value)}

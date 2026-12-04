@@ -153,7 +153,7 @@ export default function AppointmentsTable({
             <Search size={15} className="search-icon" />
             <input
               type="text"
-              placeholder="Search patient name, mobile, doctor, service, or ASG code..."
+              placeholder="Search patient name, mobile, doctor, service, or booking ID..."
               value={filters.search}
               onChange={(e) => onFilterChange('search', e.target.value)}
             />
@@ -185,7 +185,7 @@ export default function AppointmentsTable({
                 <option value="all">All Branches</option>
                 {hospitals.map((h) => (
                   <option key={h.id} value={h.id}>
-                    {h.city} — {h.name.replace('ASG Eye Hospital - ', '')}
+                    {h.city} — {h.name}
                   </option>
                 ))}
               </select>
@@ -274,7 +274,7 @@ export default function AppointmentsTable({
                     </td>
 
                     <td>
-                      <div className="hospital-name">{appt.hospital_name || 'ASG Eye Hospital'}</div>
+                      <div className="hospital-name">{appt.hospital_name || 'Medical Clinic'}</div>
                       <div className="meta-sub">{appt.doctor_name || 'Specialist TBD'}</div>
                     </td>
 
