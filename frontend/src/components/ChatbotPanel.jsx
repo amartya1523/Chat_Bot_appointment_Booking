@@ -1,15 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AudioLines,
   Bot,
-  Brain,
+  CalendarCheck,
+  HelpCircle,
+  IndianRupee,
+  MapPin,
   Mic,
   MicOff,
   RotateCcw,
   Send,
+  ShieldCheck,
   Sparkles,
+  Stethoscope,
+  User,
   Volume2,
   VolumeX,
-  Wrench,
 } from 'lucide-react';
 import {
   clearChatSession,
@@ -21,31 +27,48 @@ import {
 
 const STORAGE_KEY = 'asg_chat_session_id';
 
-const QUICK_PROMPTS = [
-  'Find nearest ASG Eye Hospital',
-  'I want to book an appointment',
-  'Check Dr. Rajesh Sharma availability',
-  'What is the consultation fee?',
-  'Tell me about LASIK & Cataract',
-];
+// Tiny silent WAV to unlock HTMLAudioElement inside a user gesture
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
-const TOOL_LABELS = {
-  find_nearest_hospital: 'Hospital Lookup',
-  check_doctor_availability: 'Doctor Roster',
-  get_consultation_fees: 'Fee Check',
-  get_service_faq: 'Service FAQ',
-  send_facility_details_sms: 'SMS Sent',
-  book_appointment: 'Booking Saved',
-  transfer_to_agent: 'Agent Transfer',
-  list_patient_appointments: 'Booking Lookup',
-};
+const STARTER_TOPICS = [
+  {
+    icon: MapPin,
+    title: 'Find Nearest Hospital',
+    subtitle: 'Locate a branch by city or area',
+    prompt: 'I want to find the nearest ASG Eye Hospital to my area.',
+  },
+  {
+    icon: CalendarCheck,
+    title: 'Book an Appointment',
+    subtitle: 'Schedule for yourself or family',
+    prompt: 'I would like to book an eye check-up appointment.',
+  },
+  {
+    icon: Stethoscope,
+    title: 'Doctor Availability',
+    subtitle: 'Check specialist schedules & slots',
+    prompt: 'I want to check doctor availability.',
+  },
+  {
+    icon: IndianRupee,
+    title: 'Consultation Charges',
+    subtitle: 'Estimated fees & inclusions',
+    prompt: 'What are the consultation charges?',
+  },
+  {
+    icon: HelpCircle,
+    title: 'LASIK & Cataract Info',
+    subtitle: 'Procedures, recovery & screening',
+    prompt: 'Tell me about LASIK and Cataract treatment.',
+  },
+];
 
 const WELCOME_MSG = {
   id: 'welcome',
   role: 'assistant',
   content:
-    'Namaste! Welcome to ASG Eye Hospital. I can help you locate our nearest branch, check doctor availability, answer questions on LASIK or Cataract, share consultation charges, or book an appointment. You can type or tap the microphone to speak.',
-  tool_calls: null,
+    'Namaste! Welcome to ASG Eye Hospital. I can help you locate our nearest branch, check doctor availability, share consultation fees, answer questions about LASIK or Cataract care, and book your appointment. Feel free to type or tap the microphone to speak.',
 };
 
 function createSessionId() {
@@ -65,14 +88,16 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
   });
 
   const [messages, setMessages] = useState([WELCOME_MSG]);
-  const [memory, setMemory] = useState({});
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
 
-  // Voice Output (TTS)
+  // Voice Output (Auto TTS)
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const audioRef = useRef(null);
+  const [audioBlockedNote, setAudioBlockedNote] = useState('');
+  const audioElRef = useRef(null);
+  const activeObjectUrlRef = useRef(null);
+  const audioUnlockedRef = useRef(false);
 
   // Voice Input (STT)
   const [isListening, setIsListening] = useState(false);
@@ -94,12 +119,9 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
         } else {
           setMessages([WELCOME_MSG]);
         }
-        if (data.session?.memory_json) {
-          setMemory(data.session.memory_json);
-        }
       })
       .catch(() => {
-        // Ignore initial load errors
+        // ignore initial load error
       });
     return () => {
       active = false;
@@ -116,10 +138,38 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
     };
   }, []);
 
+  // Must be invoked synchronously inside a click/submit/tap handler
+  function unlockAudioPlayback() {
+    if (audioUnlockedRef.current) return;
+    const el = audioElRef.current;
+    if (!el) return;
+    try {
+      el.src = SILENT_WAV;
+      el.muted = true;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.muted = false;
+          audioUnlockedRef.current = true;
+        }).catch(() => {
+          el.muted = false;
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   function stopSpeaking() {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
+    const el = audioElRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -130,26 +180,43 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
   async function speakText(text) {
     if (!text) return;
     stopSpeaking();
+    setAudioBlockedNote('');
     setIsSpeaking(true);
 
     try {
       const result = await requestSpeechAudio(text);
-      if (!result.fallback && result.audioUrl) {
-        const audio = new Audio(result.audioUrl);
-        audioRef.current = audio;
-        audio.onended = () => {
-          URL.revokeObjectURL(result.audioUrl);
+      if (!result.fallback && result.audioUrl && audioElRef.current) {
+        const el = audioElRef.current;
+        activeObjectUrlRef.current = result.audioUrl;
+        el.src = result.audioUrl;
+        el.muted = false;
+
+        el.onended = () => {
+          if (activeObjectUrlRef.current) {
+            URL.revokeObjectURL(activeObjectUrlRef.current);
+            activeObjectUrlRef.current = null;
+          }
           setIsSpeaking(false);
         };
-        audio.onerror = () => {
-          URL.revokeObjectURL(result.audioUrl);
+
+        el.onerror = () => {
           fallbackSpeakBrowser(text);
         };
-        await audio.play();
-        return;
+
+        try {
+          await el.play();
+          return;
+        } catch (playErr) {
+          // If ElevenLabs HTMLAudio playback was blocked, try speechSynthesis or notify
+          if (playErr?.name === 'NotAllowedError') {
+            setAudioBlockedNote('Click anywhere once to enable automatic voice playback.');
+          }
+          fallbackSpeakBrowser(text);
+          return;
+        }
       }
     } catch {
-      // Fall back to browser speech synthesis
+      // Fallback below
     }
 
     fallbackSpeakBrowser(text);
@@ -160,16 +227,21 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
       setIsSpeaking(false);
       return;
     }
-    const clean = String(text).replace(/[*_#`]/g, '');
-    const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.lang = 'en-IN';
-    utterance.rate = 1.0;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    window.speechSynthesis.speak(utterance);
+    try {
+      const clean = String(text).replace(/[*_#`]/g, '');
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.lang = 'en-IN';
+      utterance.rate = 1.0;
+      utterance.onend = () => setIsSpeaking(false);
+      utterance.onerror = () => setIsSpeaking(false);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setIsSpeaking(false);
+    }
   }
 
   async function handleSend(textOverride) {
+    unlockAudioPlayback();
     const text = (textOverride ?? input).trim();
     if (!text || sending) return;
 
@@ -189,12 +261,9 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
         id: `bot-${Date.now()}`,
         role: 'assistant',
         content: data.reply,
-        tool_calls: data.toolEvents || null,
       };
       setMessages((prev) => [...prev, botMsg]);
-      if (data.memory) {
-        setMemory(data.memory);
-      }
+
       if (data.appointmentChanged && onAppointmentsUpdated) {
         onAppointmentsUpdated();
       }
@@ -207,7 +276,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
         {
           id: `err-${Date.now()}`,
           role: 'assistant',
-          content: `Sorry, I could not reach the server: ${err.message}`,
+          content: `Sorry, I could not reach the assistant right now: ${err.message}`,
         },
       ]);
     } finally {
@@ -216,6 +285,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
   }
 
   function startListening() {
+    unlockAudioPlayback();
     if (isListening) {
       stopListening();
       return;
@@ -256,7 +326,6 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
         if (event.error === 'not-allowed') {
           setVoiceStatus('Microphone permission denied.');
         } else {
-          // Fallback to MediaRecorder + Groq Whisper
           startMediaRecorderFallback();
         }
       };
@@ -293,7 +362,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
         const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         if (blob.size < 200) return;
         setIsTranscribing(true);
-        setVoiceStatus('Transcribing speech...');
+        setVoiceStatus('Transcribing your voice...');
         try {
           const { text } = await transcribeAudioBlob(blob);
           setVoiceStatus('');
@@ -301,7 +370,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
             handleSend(text.trim());
           }
         } catch (err) {
-          setVoiceStatus(`STT error: ${err.message}`);
+          setVoiceStatus(`Speech error: ${err.message}`);
         } finally {
           setIsTranscribing(false);
         }
@@ -310,9 +379,9 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
       mediaRecorderRef.current = recorder;
       recorder.start();
       setIsListening(true);
-      setVoiceStatus('Recording... tap mic again to send');
+      setVoiceStatus('Recording... tap microphone again to send');
     } catch {
-      setVoiceStatus('Microphone access unavailable in this browser.');
+      setVoiceStatus('Microphone access is unavailable in this browser.');
       setIsListening(false);
     }
   }
@@ -330,6 +399,7 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
   }
 
   async function handleResetChat() {
+    unlockAudioPlayback();
     stopSpeaking();
     try {
       await clearChatSession(sessionId);
@@ -339,180 +409,202 @@ export default function ChatbotPanel({ onAppointmentsUpdated }) {
     const nextId = createSessionId();
     localStorage.setItem(STORAGE_KEY, nextId);
     setSessionId(nextId);
-    setMemory({});
     setMessages([WELCOME_MSG]);
   }
 
-  const memoryChips = [
-    memory.patient_name && `Patient: ${memory.patient_name}`,
-    memory.hospital_name && memory.hospital_name.replace('ASG Eye Hospital - ', 'Branch: '),
-    memory.doctor_name && memory.doctor_name,
-    memory.phone && `Mob: ${memory.phone}`,
-  ].filter(Boolean);
-
   return (
-    <aside className="panel chat-panel">
-      <div className="chat-header">
-        <div className="chat-brand">
-          <div className="bot-avatar">
-            <Bot size={20} />
-          </div>
-          <div>
-            <h2>ASG AI Voice Assistant</h2>
-            <div className="chat-status-line">
-              <span className="status-dot" />
-              <span>Groq LLM • ElevenLabs TTS • Memory Active</span>
-            </div>
-          </div>
-        </div>
+    <div className="assistant-workspace">
+      {/* Persistent audio element unlocked on user interaction for auto-TTS */}
+      <audio ref={audioElRef} preload="auto" style={{ display: 'none' }} />
 
-        <div className="chat-header-actions">
-          <button
-            type="button"
-            className={`icon-btn ${voiceEnabled ? 'active-voice' : ''}`}
-            onClick={() => {
-              if (voiceEnabled) stopSpeaking();
-              setVoiceEnabled((v) => !v);
-            }}
-            title={voiceEnabled ? 'Mute voice replies' : 'Enable voice replies'}
+      {/* Left Concierge Studio Rail */}
+      <aside className="assistant-rail card-surface">
+        <div className="voice-orb-card">
+          <div
+            className={`voice-orb ${
+              isListening ? 'orb-listening' : isSpeaking ? 'orb-speaking' : 'orb-idle'
+            }`}
           >
-            {voiceEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={handleResetChat}
-            title="Start new conversation"
-          >
-            <RotateCcw size={16} />
-          </button>
-        </div>
-      </div>
+            <AudioLines size={28} />
+          </div>
+          <h3>ASG Care Concierge</h3>
+          <p className="orb-caption">
+            {isListening
+              ? 'Listening to your voice...'
+              : isSpeaking
+                ? 'Speaking response aloud...'
+                : isTranscribing
+                  ? 'Transcribing speech...'
+                  : voiceEnabled
+                    ? 'Auto-voice reply is active'
+                    : 'Voice replies muted'}
+          </p>
 
-      {/* Persistent Memory Ribbon */}
-      {memoryChips.length > 0 && (
-        <div className="memory-bar">
-          <Brain size={13} className="memory-icon" />
-          <span className="memory-label">Memory:</span>
-          <div className="memory-chips">
-            {memoryChips.map((chip) => (
-              <span key={chip} className="memory-chip">
-                {chip}
-              </span>
-            ))}
+          <div className="rail-controls">
+            <button
+              type="button"
+              className={`pill-toggle ${voiceEnabled ? 'on' : 'off'}`}
+              onClick={() => {
+                unlockAudioPlayback();
+                if (voiceEnabled) stopSpeaking();
+                setVoiceEnabled((v) => !v);
+              }}
+            >
+              {voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              <span>{voiceEnabled ? 'Auto-Speak ON' : 'Auto-Speak OFF'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="pill-toggle neutral"
+              onClick={handleResetChat}
+            >
+              <RotateCcw size={15} />
+              <span>New Chat</span>
+            </button>
           </div>
         </div>
-      )}
 
-      {/* Messages Feed */}
-      <div className="chat-messages">
-        {messages.map((msg) => (
-          <div key={msg.id} className={`msg-row msg-${msg.role}`}>
-            <div className="msg-bubble">
-              {msg.tool_calls && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0 && (
-                <div className="tool-badges">
-                  {msg.tool_calls.map((tc, idx) => (
-                    <span key={`${tc.tool}-${idx}`} className="tool-badge">
-                      <Wrench size={11} />
-                      <span>{TOOL_LABELS[tc.tool] || tc.tool}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <p className="msg-text">{msg.content}</p>
-
-              {msg.role === 'assistant' && (
+        <div className="starter-section">
+          <div className="starter-heading">Quick Enquiries</div>
+          <div className="starter-list">
+            {STARTER_TOPICS.map((item) => {
+              const Icon = item.icon;
+              return (
                 <button
+                  key={item.title}
                   type="button"
-                  className="replay-audio-btn"
-                  onClick={() => speakText(msg.content)}
-                  title="Listen to this message"
+                  className="starter-item"
+                  onClick={() => handleSend(item.prompt)}
+                  disabled={sending}
                 >
-                  <Volume2 size={12} />
-                  <span>Listen</span>
+                  <div className="starter-icon">
+                    <Icon size={16} />
+                  </div>
+                  <div className="starter-copy">
+                    <strong>{item.title}</strong>
+                    <span>{item.subtitle}</span>
+                  </div>
                 </button>
-              )}
-            </div>
+              );
+            })}
           </div>
-        ))}
+        </div>
 
-        {sending && (
-          <div className="msg-row msg-assistant">
-            <div className="msg-bubble typing-bubble">
-              <Sparkles size={14} className="spin-slow" />
-              <span>Checking ASG hospital desk...</span>
-            </div>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Quick Prompts */}
-      <div className="quick-prompts">
-        {QUICK_PROMPTS.map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            className="quick-chip"
-            onClick={() => handleSend(prompt)}
-            disabled={sending}
-          >
-            {prompt}
-          </button>
-        ))}
-      </div>
-
-      {/* Voice Status Banner */}
-      {(voiceStatus || isSpeaking) && (
-        <div className="voice-banner">
+        <div className="guardrail-note">
+          <ShieldCheck size={16} />
           <span>
-            {voiceStatus || (isSpeaking ? 'Speaking response via voice...' : '')}
+            Clinical safety guardrails active. For eye emergencies, please visit the nearest emergency center immediately.
           </span>
+        </div>
+      </aside>
+
+      {/* Main Chat Conversation Canvas */}
+      <section className="chat-stage card-surface">
+        <div className="chat-stage-header">
+          <div className="chat-stage-title">
+            <div className="bot-badge">
+              <Bot size={20} />
+            </div>
+            <div>
+              <h2>ASG Eye Hospital Assistant</h2>
+              <p>Type or speak naturally for locations, doctor slots &amp; bookings</p>
+            </div>
+          </div>
+
           {isSpeaking && (
-            <button type="button" className="btn-link" onClick={stopSpeaking}>
-              Stop audio
+            <button type="button" className="stop-speak-btn" onClick={stopSpeaking}>
+              <VolumeX size={14} />
+              <span>Stop Voice</span>
             </button>
           )}
         </div>
-      )}
 
-      {/* Input & Microphone Bar */}
-      <form
-        className="chat-input-bar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSend();
-        }}
-      >
-        <button
-          type="button"
-          className={`mic-btn ${isListening ? 'listening' : ''}`}
-          onClick={startListening}
-          disabled={sending || isTranscribing}
-          title={isListening ? 'Stop listening' : 'Speak (Speech-to-Text)'}
+        <div className="chat-feed">
+          {messages.map((msg) => (
+            <div key={msg.id} className={`chat-row row-${msg.role}`}>
+              <div className={`avatar-circle avatar-${msg.role}`}>
+                {msg.role === 'assistant' ? <Bot size={16} /> : <User size={16} />}
+              </div>
+              <div className="chat-bubble">
+                <p>{msg.content}</p>
+                {msg.role === 'assistant' && (
+                  <button
+                    type="button"
+                    className="replay-btn"
+                    onClick={() => {
+                      unlockAudioPlayback();
+                      speakText(msg.content);
+                    }}
+                  >
+                    <Volume2 size={12} />
+                    <span>Replay</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+
+          {sending && (
+            <div className="chat-row row-assistant">
+              <div className="avatar-circle avatar-assistant">
+                <Bot size={16} />
+              </div>
+              <div className="chat-bubble typing-indicator">
+                <Sparkles size={15} className="spin-slow" />
+                <span>Checking hospital desk...</span>
+              </div>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
+        </div>
+
+        {(voiceStatus || audioBlockedNote) && (
+          <div className="voice-status-strip">
+            <span>{voiceStatus || audioBlockedNote}</span>
+          </div>
+        )}
+
+        <form
+          className="chat-composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend();
+          }}
         >
-          {isListening ? <MicOff size={18} /> : <Mic size={18} />}
-        </button>
+          <button
+            type="button"
+            className={`composer-mic ${isListening ? 'active' : ''}`}
+            onClick={startListening}
+            disabled={sending || isTranscribing}
+            title={isListening ? 'Stop listening' : 'Tap to speak'}
+          >
+            {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+          </button>
 
-        <input
-          type="text"
-          placeholder={isListening ? 'Listening...' : 'Type or tap mic to speak...'}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={sending || isTranscribing}
-        />
+          <input
+            type="text"
+            placeholder={
+              isListening
+                ? 'Listening... speak clearly'
+                : 'Ask about Bhopal or another city, doctor slots, fees, or book an appointment...'
+            }
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={sending || isTranscribing}
+          />
 
-        <button
-          type="submit"
-          className="send-btn"
-          disabled={!input.trim() || sending || isTranscribing}
-          title="Send message"
-        >
-          <Send size={17} />
-        </button>
-      </form>
-    </aside>
+          <button
+            type="submit"
+            className="composer-send"
+            disabled={!input.trim() || sending || isTranscribing}
+          >
+            <Send size={16} />
+            <span>Send</span>
+          </button>
+        </form>
+      </section>
+    </div>
   );
 }
