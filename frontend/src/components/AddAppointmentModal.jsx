@@ -11,7 +11,14 @@ const SERVICE_OPTIONS = [
   'Pediatric Eye Check-up',
 ];
 
-export default function AddAppointmentModal({ isOpen, onClose, hospitals, doctors, onCreated }) {
+export default function AddAppointmentModal({
+  isOpen,
+  onClose,
+  hospitals,
+  doctors,
+  onCreated,
+  defaultHospitalId = '',
+}) {
   const [form, setForm] = useState({
     patient_name: '',
     booking_for: 'self',
@@ -30,16 +37,15 @@ export default function AddAppointmentModal({ isOpen, onClose, hospitals, doctor
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (isOpen && hospitals.length > 0 && !form.hospital_id) {
-      const firstHospId = String(hospitals[0].id);
-      const firstDoc = doctors.find((d) => String(d.hospital_id) === firstHospId);
-      setForm((prev) => ({
-        ...prev,
-        hospital_id: firstHospId,
-        doctor_id: firstDoc ? String(firstDoc.id) : '',
-      }));
-    }
-  }, [isOpen, hospitals, doctors, form.hospital_id]);
+    if (!isOpen || hospitals.length === 0) return;
+    const chosenHospId = defaultHospitalId ? String(defaultHospitalId) : String(hospitals[0].id);
+    const firstDoc = doctors.find((d) => String(d.hospital_id) === chosenHospId);
+    setForm((prev) => ({
+      ...prev,
+      hospital_id: chosenHospId,
+      doctor_id: firstDoc ? String(firstDoc.id) : '',
+    }));
+  }, [isOpen, hospitals, doctors, defaultHospitalId]);
 
   if (!isOpen) return null;
 

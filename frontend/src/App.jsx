@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Eye, MessageSquareText, Table2 } from 'lucide-react';
+import { Bot, Eye, Hospital, Table2 } from 'lucide-react';
 import {
   deleteAppointment,
   fetchAppointments,
@@ -10,6 +10,7 @@ import {
 import AppointmentsTable from './components/AppointmentsTable.jsx';
 import AddAppointmentModal from './components/AddAppointmentModal.jsx';
 import ChatbotPanel from './components/ChatbotPanel.jsx';
+import BranchesView from './components/BranchesView.jsx';
 
 const INITIAL_FILTERS = {
   search: '',
@@ -19,7 +20,16 @@ const INITIAL_FILTERS = {
   date: '',
 };
 
+function readInitialView() {
+  const hash = window.location.hash.replace('#/', '').trim();
+  if (hash === 'assistant' || hash === 'branches' || hash === 'appointments') {
+    return hash;
+  }
+  return 'appointments';
+}
+
 export default function App() {
+  const [activeView, setActiveView] = useState(readInitialView);
   const [appointments, setAppointments] = useState([]);
   const [counts, setCounts] = useState({ total: 0, confirmed: 0, pending: 0, unconfirmed: 0 });
   const [hospitals, setHospitals] = useState([]);
@@ -28,7 +38,18 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [mobileTab, setMobileTab] = useState('table');
+  const [defaultBranchId, setDefaultBranchId] = useState('');
+
+  const switchView = (view) => {
+    setActiveView(view);
+    window.location.hash = `#/${view}`;
+  };
+
+  useEffect(() => {
+    const onHashChange = () => setActiveView(readInitialView());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const loadMetadata = useCallback(async () => {
     try {
@@ -88,6 +109,11 @@ export default function App() {
     }
   };
 
+  const handleBookAtBranch = (hospitalId) => {
+    setDefaultBranchId(String(hospitalId));
+    setModalOpen(true);
+  };
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -96,29 +122,39 @@ export default function App() {
             <Eye size={22} />
           </div>
           <div>
-            <h1>ASG Eye Hospital — Appointment Portal</h1>
-            <p>AI Voice &amp; Chat Desk • Live Appointment Registry &amp; Filter Dashboard</p>
+            <h1>ASG Eye Hospital</h1>
+            <p>Appointment Registry &amp; AI Voice Care Portal</p>
           </div>
         </div>
 
-        <div className="mobile-tabs">
+        <nav className="primary-nav" aria-label="Primary sections">
           <button
             type="button"
-            className={mobileTab === 'table' ? 'active' : ''}
-            onClick={() => setMobileTab('table')}
+            className={`nav-pill ${activeView === 'appointments' ? 'active' : ''}`}
+            onClick={() => switchView('appointments')}
           >
             <Table2 size={16} />
             <span>Appointments</span>
           </button>
+
           <button
             type="button"
-            className={mobileTab === 'chat' ? 'active' : ''}
-            onClick={() => setMobileTab('chat')}
+            className={`nav-pill ${activeView === 'assistant' ? 'active' : ''}`}
+            onClick={() => switchView('assistant')}
           >
-            <MessageSquareText size={16} />
-            <span>AI Assistant</span>
+            <Bot size={16} />
+            <span>AI Voice Assistant</span>
           </button>
-        </div>
+
+          <button
+            type="button"
+            className={`nav-pill ${activeView === 'branches' ? 'active' : ''}`}
+            onClick={() => switchView('branches')}
+          >
+            <Hospital size={16} />
+            <span>Hospitals &amp; Doctors</span>
+          </button>
+        </nav>
       </header>
 
       {error && (
@@ -130,8 +166,8 @@ export default function App() {
         </div>
       )}
 
-      <main className="main-grid">
-        <div className={`col-table ${mobileTab === 'table' ? 'mobile-visible' : 'mobile-hidden'}`}>
+      <main className="page-container">
+        {activeView === 'appointments' && (
           <AppointmentsTable
             appointments={appointments}
             counts={counts}
@@ -139,17 +175,29 @@ export default function App() {
             filters={filters}
             onFilterChange={handleFilterChange}
             onResetFilters={handleResetFilters}
-            onOpenAddModal={() => setModalOpen(true)}
+            onOpenAddModal={() => {
+              setDefaultBranchId('');
+              setModalOpen(true);
+            }}
+            onOpenChatbot={() => switchView('assistant')}
             onStatusChange={handleStatusChange}
             onDelete={handleDelete}
             onRefresh={loadAppointments}
             loading={loading}
           />
-        </div>
+        )}
 
-        <div className={`col-chat ${mobileTab === 'chat' ? 'mobile-visible' : 'mobile-hidden'}`}>
+        {activeView === 'assistant' && (
           <ChatbotPanel onAppointmentsUpdated={loadAppointments} />
-        </div>
+        )}
+
+        {activeView === 'branches' && (
+          <BranchesView
+            hospitals={hospitals}
+            doctors={doctors}
+            onBookAtBranch={handleBookAtBranch}
+          />
+        )}
       </main>
 
       <AddAppointmentModal
@@ -157,7 +205,11 @@ export default function App() {
         onClose={() => setModalOpen(false)}
         hospitals={hospitals}
         doctors={doctors}
-        onCreated={loadAppointments}
+        defaultHospitalId={defaultBranchId}
+        onCreated={() => {
+          loadAppointments();
+          switchView('appointments');
+        }}
       />
     </div>
   );
