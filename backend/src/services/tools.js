@@ -260,20 +260,46 @@ export async function executeTool(name, args = {}, context = {}) {
   switch (name) {
     case 'find_nearest_hospital': {
       const term = String(args.city_or_area || '').trim();
+      const tokens = term
+        .toLowerCase()
+        .split(/[\s,.-]+/)
+        .filter((t) => t.length >= 2 && !['city', 'area', 'near', 'road', 'sector'].includes(t));
+
       const searchPattern = `%${term}%`;
       let { rows } = await query(
         `SELECT * FROM hospitals
          WHERE city ILIKE $1 OR area ILIKE $1 OR name ILIKE $1 OR address ILIKE $1
-         ORDER BY id ASC
+         ORDER BY (city ILIKE $1) DESC, id ASC
          LIMIT 3`,
         [searchPattern]
       );
 
-      let matchedExact = true;
+      if (rows.length === 0 && tokens.length > 0) {
+        const tokenPatterns = tokens.map((t) => `%${t}%`);
+        const tokenRes = await query(
+          `SELECT * FROM hospitals
+           WHERE city ILIKE ANY($1) OR area ILIKE ANY($1) OR name ILIKE ANY($1) OR address ILIKE ANY($1)
+           ORDER BY (city ILIKE ANY($1)) DESC, id ASC
+           LIMIT 3`,
+          [tokenPatterns]
+        );
+        rows = tokenRes.rows;
+      }
+
       if (rows.length === 0) {
-        matchedExact = false;
-        const fallback = await query('SELECT * FROM hospitals ORDER BY id ASC');
-        rows = fallback.rows;
+        const citiesRes = await query('SELECT DISTINCT city, name FROM hospitals ORDER BY city ASC');
+        await mergeSessionMemory(sessionId, { city_area: term });
+        return {
+          result: {
+            found: false,
+            matched_area: false,
+            requested_city_or_area: term,
+            nearest_hospital: null,
+            available_cities: citiesRes.rows.map((r) => r.city),
+            message: `No ASG Eye Hospital branch matched "${term}" in our current directory. Do NOT substitute another city such as Delhi. Inform the user politely and share our listed cities (${citiesRes.rows.map((r) => r.city).join(', ')}) or offer to connect them with a patient care coordinator.`,
+            suggest_agent_transfer: true,
+          },
+        };
       }
 
       const primary = rows[0];
@@ -292,10 +318,11 @@ export async function executeTool(name, args = {}, context = {}) {
 
       return {
         result: {
-          matched_area: matchedExact,
+          found: true,
+          matched_area: true,
           nearest_hospital: primary,
           available_doctors: doctorsRes.rows,
-          other_branches: matchedExact ? rows.slice(1) : rows,
+          other_branches: rows.slice(1),
         },
       };
     }
