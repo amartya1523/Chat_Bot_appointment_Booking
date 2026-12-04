@@ -2,52 +2,23 @@ import { query } from '../db/index.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const SERVICE_FAQS = {
-  lasik: {
-    service: 'LASIK & Refractive Surgery',
-    summary:
-      'LASIK is a quick, bladeless laser vision correction procedure (typically 10-15 minutes for both eyes) that reduces or eliminates dependency on spectacles or contact lenses for myopia, hyperopia, and astigmatism.',
-    eligibility:
-      'Usually recommended for adults aged 18+ with stable eye power for at least 12 months and healthy corneal thickness, confirmed via a detailed corneal topography screening.',
-    recovery: 'Most patients notice clear vision within 24-48 hours and resume routine activities within 2-3 days.',
-    next_step: 'We recommend booking a pre-LASIK evaluation with our Refractive Specialist for personalized advice and suitability testing.',
-  },
-  cataract: {
-    service: 'Cataract Surgery (Phaco / Micro-Incision / Femto Laser)',
-    summary:
-      'Cataract treatment involves safely replacing the eye’s cloudy natural lens with a clear artificial Intraocular Lens (IOL) — including Monofocal, Toric, or Multifocal/EDOF lenses.',
-    eligibility:
-      'Recommended when blurred vision, glare, or halos interfere with daily activities. The procedure is painless, stitch-less, and usually completed in 15-20 minutes as daycare.',
-    recovery: 'Patients return home the same day and experience progressive visual clarity over a few days with prescribed eye drops.',
-    next_step: 'We recommend booking a comprehensive Cataract consultation (allow 60-90 minutes including eye dilation) so the doctor can advise the best lens option.',
-  },
-  retina: {
-    service: 'Retina & Diabetic Eye Care',
-    summary:
-      'Comprehensive evaluation and treatment for diabetic retinopathy, macular degeneration, retinal detachment, and floaters using OCT imaging and laser/injection therapies.',
-    next_step: 'Please book an appointment with our Retina specialist and bring any previous diabetes or eye reports.',
-  },
-  glaucoma: {
-    service: 'Glaucoma Screening & Management',
-    summary:
-      'Early detection and long-term intraocular pressure management through optic nerve OCT, visual field testing, medications, or minimally invasive procedures.',
-    next_step: 'We recommend scheduling a dilated eye evaluation with our Glaucoma specialist.',
-  },
-};
-
 export const TOOLS_SCHEMA = [
   {
     type: 'function',
     function: {
-      name: 'find_nearest_hospital',
+      name: 'find_doctors_and_clinics',
       description:
-        'Find the nearest ASG Eye Hospital branch based on the user city or area, and return its name, address, timings, consultation fee, and available doctors.',
+        'Find available doctors and clinics/hospitals in a given city or area, optionally filtered by medical specialty (e.g. General Physician, Cardiologist, Dermatologist, Orthopedic, Pediatrician, Ophthalmologist, ENT, Dentist, Gynecologist). Always call this whenever the user mentions a city, area, or specialty.',
       parameters: {
         type: 'object',
         properties: {
           city_or_area: {
             type: 'string',
-            description: 'City or neighborhood/area mentioned by the user (e.g., Delhi, South Extension, Indiranagar, Mumbai, Jaipur, Kolkata, Hyderabad).',
+            description: 'City or neighborhood mentioned by the user (e.g., Bhopal, MP Nagar, New Delhi, Mumbai, Bengaluru, Indore, Jaipur).',
+          },
+          specialty: {
+            type: ['string', 'null'],
+            description: 'Optional medical specialty filter (e.g., Cardiologist, Dermatologist, General Physician, Orthopedic, Pediatrician).',
           },
         },
         required: ['city_or_area'],
@@ -59,21 +30,21 @@ export const TOOLS_SCHEMA = [
     function: {
       name: 'check_doctor_availability',
       description:
-        'Check a doctor availability roster at ASG Eye Hospital. If unavailable on the requested date, returns next available date and an alternative doctor from the same department.',
+        'Check a specific doctor schedule and availability. If unavailable on the requested date, returns next available date and an alternative doctor in the same specialty.',
       parameters: {
         type: 'object',
         properties: {
           doctor_name: {
             type: 'string',
-            description: 'Name or partial name of the doctor (e.g., Rajesh Sharma, Priya Nair).',
+            description: 'Doctor name or partial name (e.g., Alok Dubey, Nidhi Saxena, Rajesh Sharma).',
           },
           preferred_date: {
             type: ['string', 'null'],
-            description: 'Optional preferred date in YYYY-MM-DD format or weekday name.',
+            description: 'Optional preferred date (YYYY-MM-DD) or weekday.',
           },
           hospital_id: {
             type: ['integer', 'null'],
-            description: 'Optional hospital branch ID to narrow the search.',
+            description: 'Optional clinic/hospital ID.',
           },
         },
         required: ['doctor_name'],
@@ -84,55 +55,14 @@ export const TOOLS_SCHEMA = [
     type: 'function',
     function: {
       name: 'get_consultation_fees',
-      description: 'Get estimated consultation charges/fees for a hospital branch or doctor.',
+      description: 'Get consultation fee for a clinic, city, or doctor.',
       parameters: {
         type: 'object',
         properties: {
-          hospital_id: {
-            type: ['integer', 'null'],
-            description: 'Optional hospital ID.',
-          },
-          city_or_area: {
-            type: ['string', 'null'],
-            description: 'Optional city or area name if hospital_id is unknown.',
-          },
-          doctor_name: {
-            type: ['string', 'null'],
-            description: 'Optional doctor name.',
-          },
+          hospital_id: { type: ['integer', 'null'] },
+          city_or_area: { type: ['string', 'null'] },
+          doctor_name: { type: ['string', 'null'] },
         },
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'get_service_faq',
-      description: 'Get FAQ details for eye care services such as LASIK, Cataract, Retina, or Glaucoma.',
-      parameters: {
-        type: 'object',
-        properties: {
-          service_name: {
-            type: 'string',
-            description: 'Service name, e.g., lasik, cataract, retina, glaucoma.',
-          },
-        },
-        required: ['service_name'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'send_facility_details_sms',
-      description: 'Send nearest hospital address and timings to the patient mobile number.',
-      parameters: {
-        type: 'object',
-        properties: {
-          hospital_id: { type: 'integer' },
-          phone: { type: 'string' },
-        },
-        required: ['hospital_id', 'phone'],
       },
     },
   },
@@ -141,14 +71,14 @@ export const TOOLS_SCHEMA = [
     function: {
       name: 'book_appointment',
       description:
-        'Create an appointment in PostgreSQL. Only use status="confirmed" after the patient confirms the summary details; use status="pending" or "unconfirmed" for provisional holds.',
+        'Save a doctor appointment in PostgreSQL. Use status="confirmed" after the patient confirms the booking summary, or status="pending"/"unconfirmed" if requested as a tentative hold.',
       parameters: {
         type: 'object',
         properties: {
           patient_name: { type: 'string' },
           booking_for: { type: ['string', 'null'], enum: ['self', 'family', null] },
           phone: { type: 'string' },
-          dob: { type: ['string', 'null'], description: 'Date of birth in YYYY-MM-DD format if provided.' },
+          dob: { type: ['string', 'null'], description: 'YYYY-MM-DD if provided.' },
           gender: { type: ['string', 'null'], enum: ['Male', 'Female', 'Other', null] },
           hospital_id: { type: 'integer' },
           doctor_id: { type: ['integer', 'null'] },
@@ -166,8 +96,7 @@ export const TOOLS_SCHEMA = [
     type: 'function',
     function: {
       name: 'transfer_to_agent',
-      description:
-        'Transfer or escalate to a human hospital coordinator when no doctor availability matches or the user requests direct coordination.',
+      description: 'Log a coordinator callback request when no matching city or doctor slot is available.',
       parameters: {
         type: 'object',
         properties: {
@@ -184,11 +113,11 @@ export const TOOLS_SCHEMA = [
     type: 'function',
     function: {
       name: 'list_patient_appointments',
-      description: 'Look up existing appointments by phone number or patient name.',
+      description: 'Look up existing appointments by patient name, phone number, or booking code.',
       parameters: {
         type: 'object',
         properties: {
-          search: { type: 'string', description: 'Patient name, phone, or booking code.' },
+          search: { type: 'string' },
         },
         required: ['search'],
       },
@@ -221,10 +150,7 @@ function findNextAvailableDate(availableDays, fromDate = new Date()) {
     candidate.setDate(start.getDate() + offset);
     const dayName = WEEKDAYS[candidate.getDay()];
     if (availableDays.includes(dayName)) {
-      return {
-        date: formatDateISO(candidate),
-        day: dayName,
-      };
+      return { date: formatDateISO(candidate), day: dayName };
     }
   }
   return null;
@@ -258,71 +184,111 @@ export async function executeTool(name, args = {}, context = {}) {
   const { sessionId } = context;
 
   switch (name) {
-    case 'find_nearest_hospital': {
+    case 'find_doctors_and_clinics': {
       const term = String(args.city_or_area || '').trim();
+      const specialty = args.specialty ? String(args.specialty).trim() : '';
       const tokens = term
         .toLowerCase()
         .split(/[\s,.-]+/)
-        .filter((t) => t.length >= 2 && !['city', 'area', 'near', 'road', 'sector'].includes(t));
+        .filter((t) => t.length >= 2 && !['city', 'area', 'near', 'road', 'sector', 'in'].includes(t));
 
       const searchPattern = `%${term}%`;
-      let { rows } = await query(
+      let { rows: hospitals } = await query(
         `SELECT * FROM hospitals
          WHERE city ILIKE $1 OR area ILIKE $1 OR name ILIKE $1 OR address ILIKE $1
          ORDER BY (city ILIKE $1) DESC, id ASC
-         LIMIT 3`,
+         LIMIT 5`,
         [searchPattern]
       );
 
-      if (rows.length === 0 && tokens.length > 0) {
+      if (hospitals.length === 0 && tokens.length > 0) {
         const tokenPatterns = tokens.map((t) => `%${t}%`);
         const tokenRes = await query(
           `SELECT * FROM hospitals
            WHERE city ILIKE ANY($1) OR area ILIKE ANY($1) OR name ILIKE ANY($1) OR address ILIKE ANY($1)
            ORDER BY (city ILIKE ANY($1)) DESC, id ASC
-           LIMIT 3`,
+           LIMIT 5`,
           [tokenPatterns]
         );
-        rows = tokenRes.rows;
+        hospitals = tokenRes.rows;
       }
 
-      if (rows.length === 0) {
-        const citiesRes = await query('SELECT DISTINCT city, name FROM hospitals ORDER BY city ASC');
-        await mergeSessionMemory(sessionId, { city_area: term });
+      if (hospitals.length === 0) {
+        const citiesRes = await query('SELECT DISTINCT city FROM hospitals ORDER BY city ASC');
+        await mergeSessionMemory(sessionId, {
+          city_area: term,
+          hospital_id: null,
+          hospital_name: null,
+          doctor_id: null,
+          doctor_name: null,
+        });
         return {
           result: {
             found: false,
-            matched_area: false,
             requested_city_or_area: term,
-            nearest_hospital: null,
             available_cities: citiesRes.rows.map((r) => r.city),
-            message: `No ASG Eye Hospital branch matched "${term}" in our current directory. Do NOT substitute another city such as Delhi. Inform the user politely and share our listed cities (${citiesRes.rows.map((r) => r.city).join(', ')}) or offer to connect them with a patient care coordinator.`,
-            suggest_agent_transfer: true,
+            message: `No clinics or doctors matched "${term}". Never substitute another city. Share the available cities (${citiesRes.rows.map((r) => r.city).join(', ')}) or offer a coordinator callback.`,
           },
         };
       }
 
-      const primary = rows[0];
-      const doctorsRes = await query(
-        'SELECT id, name, specialty, available_days, time_slot, consultation_fee FROM doctors WHERE hospital_id = $1 AND is_active = TRUE ORDER BY id ASC',
-        [primary.id]
-      );
+      const hospitalIds = hospitals.map((h) => h.id);
+      const docParams = [hospitalIds];
+      let docSql = `
+        SELECT d.id, d.name, d.specialty, d.available_days, d.time_slot, d.consultation_fee,
+               d.hospital_id, h.name AS clinic_name, h.city, h.address, h.timings
+        FROM doctors d
+        JOIN hospitals h ON h.id = d.hospital_id
+        WHERE d.is_active = TRUE AND d.hospital_id = ANY($1)
+      `;
+      if (specialty) {
+        docParams.push(`%${specialty}%`);
+        docSql += ` AND d.specialty ILIKE $${docParams.length}`;
+      }
+      docSql += ' ORDER BY d.id ASC';
+
+      let docsRes = await query(docSql, docParams);
+      let specialtyMatched = true;
+
+      if (docsRes.rows.length === 0 && specialty) {
+        specialtyMatched = false;
+        docsRes = await query(
+          `SELECT d.id, d.name, d.specialty, d.available_days, d.time_slot, d.consultation_fee,
+                  d.hospital_id, h.name AS clinic_name, h.city, h.address, h.timings
+           FROM doctors d
+           JOIN hospitals h ON h.id = d.hospital_id
+           WHERE d.is_active = TRUE AND d.hospital_id = ANY($1)
+           ORDER BY d.id ASC`,
+          [hospitalIds]
+        );
+      }
+
+      const primaryHospital = hospitals[0];
+      const primaryDoctor = docsRes.rows[0] || null;
 
       await mergeSessionMemory(sessionId, {
-        city_area: term,
-        hospital_id: primary.id,
-        hospital_name: primary.name,
-        hospital_address: primary.address,
-        hospital_timings: primary.timings,
+        city_area: primaryHospital.city,
+        hospital_id: primaryHospital.id,
+        hospital_name: primaryHospital.name,
+        doctor_id: primaryDoctor?.id || null,
+        doctor_name: primaryDoctor?.name || null,
       });
 
       return {
         result: {
           found: true,
-          matched_area: true,
-          nearest_hospital: primary,
-          available_doctors: doctorsRes.rows,
-          other_branches: rows.slice(1),
+          city: primaryHospital.city,
+          specialty_requested: specialty || null,
+          specialty_matched: specialtyMatched,
+          clinics: hospitals.map((h) => ({
+            id: h.id,
+            name: h.name,
+            city: h.city,
+            address: h.address,
+            timings: h.timings,
+            consultation_fee: h.consultation_fee,
+          })),
+          doctors: docsRes.rows,
         },
       };
     }
@@ -347,22 +313,18 @@ export async function executeTool(name, args = {}, context = {}) {
       const { rows } = await query(sql, params);
 
       if (rows.length === 0) {
-        const allDocs = await query(
-          `SELECT d.id, d.name, d.specialty, d.available_days, d.time_slot, h.id AS hospital_id, h.name AS hospital_name
-           FROM doctors d JOIN hospitals h ON h.id = d.hospital_id WHERE d.is_active = TRUE ORDER BY d.id ASC`
-        );
         return {
           result: {
             found: false,
-            message: `No doctor matching "${args.doctor_name}" was found in the active roster.`,
+            message: `No doctor matching "${args.doctor_name}" was found.`,
             suggest_agent_transfer: true,
-            available_doctors_sample: allDocs.rows.slice(0, 6),
           },
         };
       }
 
       const doctor = rows[0];
       await mergeSessionMemory(sessionId, {
+        city_area: doctor.hospital_city,
         doctor_id: doctor.id,
         doctor_name: doctor.name,
         hospital_id: doctor.hospital_id,
@@ -381,9 +343,7 @@ export async function executeTool(name, args = {}, context = {}) {
           preferredWeekday = weekdayMatch;
         } else {
           const parsed = parseDateSafe(args.preferred_date);
-          if (parsed) {
-            preferredWeekday = WEEKDAYS[parsed.getDay()];
-          }
+          if (parsed) preferredWeekday = WEEKDAYS[parsed.getDay()];
         }
 
         if (preferredWeekday && !doctor.available_days.includes(preferredWeekday)) {
@@ -392,30 +352,18 @@ export async function executeTool(name, args = {}, context = {}) {
           nextAvailable = findNextAvailableDate(doctor.available_days, baseDate);
 
           const altRes = await query(
-            `SELECT d.*, h.name AS hospital_name
+            `SELECT d.*, h.name AS hospital_name, h.city AS hospital_city
              FROM doctors d
              JOIN hospitals h ON h.id = d.hospital_id
              WHERE d.is_active = TRUE
                AND d.specialty = $1
                AND d.id <> $2
-             ORDER BY (d.hospital_id = $3) DESC, d.id ASC
+             ORDER BY (d.hospital_id = $3) DESC, (h.city = $4) DESC, d.id ASC
              LIMIT 3`,
-            [doctor.specialty, doctor.id, doctor.hospital_id]
+            [doctor.specialty, doctor.id, doctor.hospital_id, doctor.hospital_city]
           );
 
-          for (const alt of altRes.rows) {
-            if (!preferredWeekday || alt.available_days.includes(preferredWeekday)) {
-              const altNext = findNextAvailableDate(alt.available_days, new Date());
-              alternativeDoctor = {
-                ...alt,
-                next_available_date: preferredWeekday && alt.available_days.includes(preferredWeekday)
-                  ? args.preferred_date
-                  : altNext?.date,
-              };
-              break;
-            }
-          }
-          if (!alternativeDoctor && altRes.rows.length > 0) {
+          if (altRes.rows.length > 0) {
             const alt = altRes.rows[0];
             const altNext = findNextAvailableDate(alt.available_days, new Date());
             alternativeDoctor = {
@@ -459,65 +407,20 @@ export async function executeTool(name, args = {}, context = {}) {
         doctor = res.rows[0] || null;
       }
 
-      const fee = doctor?.consultation_fee || hospital?.consultation_fee || 600;
+      const fee = doctor?.consultation_fee || hospital?.consultation_fee || 500;
       return {
         result: {
           estimated_consultation_fee_inr: fee,
           formatted_fee: `Rs. ${fee}`,
-          hospital_name: hospital?.name || 'ASG Eye Hospital',
+          clinic_name: hospital?.name || null,
           doctor_name: doctor?.name || null,
-          policy_note:
-            'This covers the initial consultation. Any diagnostics, investigations or procedures would be charged separately based on the treating doctor recommendation.',
-        },
-      };
-    }
-
-    case 'get_service_faq': {
-      const key = String(args.service_name || '').toLowerCase();
-      if (key.includes('lasik') || key.includes('refractive') || key.includes('specs')) {
-        return { result: SERVICE_FAQS.lasik };
-      }
-      if (key.includes('cataract') || key.includes('lens') || key.includes('motiyabind')) {
-        return { result: SERVICE_FAQS.cataract };
-      }
-      if (key.includes('retina') || key.includes('diabet')) {
-        return { result: SERVICE_FAQS.retina };
-      }
-      if (key.includes('glaucoma') || key.includes('pressure')) {
-        return { result: SERVICE_FAQS.glaucoma };
-      }
-      return {
-        result: {
-          service: 'ASG Eye Hospital Comprehensive Eye Care',
-          available_specialties: Object.values(SERVICE_FAQS).map((f) => f.service),
-          next_step: 'We offer Cataract, LASIK, Retina, Glaucoma, and General Ophthalmology. Would you like to book a consultation?',
-        },
-      };
-    }
-
-    case 'send_facility_details_sms': {
-      const { rows } = await query('SELECT name, address, timings, phone FROM hospitals WHERE id = $1', [
-        Number(args.hospital_id),
-      ]);
-      const hospital = rows[0];
-      await mergeSessionMemory(sessionId, {
-        phone: args.phone,
-        sms_sent_to: args.phone,
-      });
-      return {
-        result: {
-          sent: true,
-          phone: args.phone,
-          hospital,
-          message: hospital
-            ? `Facility details for ${hospital.name} queued for SMS delivery to ${args.phone}.`
-            : `Facility details queued for ${args.phone}.`,
+          note: 'Covers the initial consultation; any lab tests or procedures are billed separately if advised by the doctor.',
         },
       };
     }
 
     case 'book_appointment': {
-      const bookingCode = `ASG-${Math.floor(1000 + Math.random() * 9000)}`;
+      const bookingCode = `DOC-${Math.floor(1000 + Math.random() * 9000)}`;
       const parsedDate = parseDateSafe(args.appointment_date) || new Date(Date.now() + 86400000);
       const apptDate = formatDateISO(parsedDate);
       const parsedDob = parseDateSafe(args.dob);
@@ -536,9 +439,7 @@ export async function executeTool(name, args = {}, context = {}) {
         const dRes = await query('SELECT hospital_id FROM doctors WHERE id = $1', [doctorId]);
         hospitalId = dRes.rows[0]?.hospital_id || 1;
       }
-      if (!hospitalId) {
-        hospitalId = 1;
-      }
+      if (!hospitalId) hospitalId = 1;
 
       if (!doctorId) {
         const dRes = await query(
@@ -548,15 +449,13 @@ export async function executeTool(name, args = {}, context = {}) {
         doctorId = dRes.rows[0]?.id || null;
       }
 
-      // If this session already created a pending/unconfirmed booking for the same patient & date, update it instead of duplicating
       let appointmentId = null;
       if (sessionId) {
         const sessRes = await query('SELECT memory_json FROM conversation_sessions WHERE id = $1', [sessionId]);
         const lastCode = sessRes.rows[0]?.memory_json?.last_booking_code;
         if (lastCode && statusNorm === 'confirmed') {
           const existingRes = await query(
-            `SELECT id FROM appointments
-             WHERE booking_code = $1 AND status IN ('pending', 'unconfirmed')`,
+            `SELECT id FROM appointments WHERE booking_code = $1 AND status IN ('pending', 'unconfirmed')`,
             [lastCode]
           );
           if (existingRes.rows.length > 0) {
@@ -578,8 +477,8 @@ export async function executeTool(name, args = {}, context = {}) {
                 apptDate,
                 String(args.appointment_time || '10:30 AM').trim(),
                 statusNorm,
-                String(args.service_type || 'General Eye Consultation').trim(),
-                args.notes ? String(args.notes).trim() : 'Confirmed via ASG AI Assistant',
+                String(args.service_type || 'Doctor Consultation').trim(),
+                args.notes ? String(args.notes).trim() : 'Confirmed via AI Assistant',
                 appointmentId,
               ]
             );
@@ -605,15 +504,15 @@ export async function executeTool(name, args = {}, context = {}) {
             apptDate,
             String(args.appointment_time || '10:30 AM').trim(),
             statusNorm,
-            String(args.service_type || 'General Eye Consultation').trim(),
-            args.notes ? String(args.notes).trim() : 'Booked via ASG AI Assistant',
+            String(args.service_type || 'Doctor Consultation').trim(),
+            args.notes ? String(args.notes).trim() : 'Booked via AI Assistant',
           ]
         );
         appointmentId = insertRes.rows[0].id;
       }
 
       const fullRes = await query(
-        `SELECT a.*, h.name AS hospital_name, h.address AS hospital_address, d.name AS doctor_name, d.specialty
+        `SELECT a.*, h.name AS hospital_name, h.city AS hospital_city, h.address AS hospital_address, d.name AS doctor_name, d.specialty
          FROM appointments a
          LEFT JOIN hospitals h ON h.id = a.hospital_id
          LEFT JOIN doctors d ON d.id = a.doctor_id
@@ -655,14 +554,14 @@ export async function executeTool(name, args = {}, context = {}) {
           args.patient_name || null,
           args.phone || null,
           args.hospital_id ? Number(args.hospital_id) : null,
-          String(args.reason || 'Doctor availability coordination'),
+          String(args.reason || 'Doctor slot coordination'),
         ]
       );
       return {
         result: {
           transferred: true,
           ticket_id: `TR-${rows[0].id}`,
-          message: 'A patient care coordinator has been notified and will coordinate directly with the center.',
+          message: 'A care coordinator has been notified to assist with your booking.',
         },
       };
     }
